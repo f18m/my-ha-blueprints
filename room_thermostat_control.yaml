@@ -16,7 +16,7 @@ blueprint:
   domain: automation
   # Optional: if hosted on GitHub/Gist, add the RAW URL below to enable
   # one-click "Re-import blueprint" directly from the Home Assistant UI:
-  source_url: https://raw.githubusercontent.com/f18m/my-ha-blueprints/main/room_thermostat_control.yaml
+  source_url: https://raw.githubusercontent.com/f18m/my-ha-blueprints/refs/heads/main/room_thermostat_control.yaml
   input:
     thermostat:
       name: Thermostat
@@ -41,7 +41,7 @@ blueprint:
       description: >-
         Time to wait after the window opens before turning off the thermostat.
         Set to 0 to turn off immediately.
-      default: 0
+      default: 5
       selector:
         number:
           min: 0
@@ -185,6 +185,5 @@ actions:
       - action: "{{ var_notify_service }}"
         data:
           message: >
-            Turning {{ 'on' if should_be_on else 'off' }} the heating {{ var_room_name }}
-
+            {{ 'Accendo' if should_be_on else 'Spengo' }} il riscaldamento in: {{ var_room_name  }}
 mode: restart
