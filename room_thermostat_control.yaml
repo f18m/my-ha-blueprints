@@ -16,7 +16,7 @@ blueprint:
   domain: automation
   # Optional: if hosted on GitHub/Gist, add the RAW URL below to enable
   # one-click "Re-import blueprint" directly from the Home Assistant UI:
-  # source_url: https://raw.githubusercontent.com/<user>/<repo>/main/room_thermostat_control.yaml
+  source_url: https://raw.githubusercontent.com/f18m/my-ha-blueprints/main/room_thermostat_control.yaml
   input:
     thermostat:
       name: Thermostat
