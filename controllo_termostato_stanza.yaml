@@ -1,0 +1,190 @@
+# ==============================================================================
+# Blueprint: Room Thermostat Control (Season, Vacation & Window)
+# Version:   1.1.0
+# Date:      2026-12-10
+# Changelog:
+#   - 1.1.0: Added configurable delay on window open before turning off thermostat
+#   - 1.0.0: Initial release (season, vacation, window, startup & 30m resync)
+# ==============================================================================
+
+blueprint:
+  name: "Room Thermostat Control (v1.1.0)"
+  description: >-
+    [v1.1.0] Keeps the thermostat active only during the winter season, outside
+    vacation mode, and while the window is closed. Reconciles state on startup
+    and periodically, with an optional window-open delay and voice announcement.
+  domain: automation
+  # Optional: if hosted on GitHub/Gist, add the RAW URL below to enable
+  # one-click "Re-import blueprint" directly from the Home Assistant UI:
+  # source_url: https://raw.githubusercontent.com/<user>/<repo>/main/room_thermostat_control.yaml
+  input:
+    thermostat:
+      name: Thermostat
+      description: The climate entity for the room to control.
+      selector:
+        entity:
+          filter:
+            - domain: climate
+    window_sensor:
+      name: Window Sensor
+      description: The contact sensor monitoring the room window.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              device_class:
+                - window
+                - opening
+                - door
+    window_open_delay_seconds:
+      name: Window Open Delay Before Turning Off (seconds)
+      description: >-
+        Time to wait after the window opens before turning off the thermostat.
+        Set to 0 to turn off immediately.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3600
+          unit_of_measurement: s
+    winter_season:
+      name: Winter Season Sensor
+      description: Entity indicating whether seasonal heating is active.
+      default: binary_sensor.periodo_invernale
+      selector:
+        entity:
+          filter:
+            - domain:
+                - binary_sensor
+                - input_boolean
+    vacation_mode:
+      name: Vacation Mode
+      description: Switch for vacation mode (turns off the thermostat when ON).
+      default: input_boolean.modalita_vacanza
+      selector:
+        entity:
+          filter:
+            - domain:
+                - input_boolean
+                - binary_sensor
+    heating_automations_switch:
+      name: Heating Automations Master Switch
+      description: Master switch to enable or pause all climate automations.
+      default: input_boolean.commutatore_automazioni_riscaldamento
+      selector:
+        entity:
+          filter:
+            - domain:
+                - input_boolean
+                - binary_sensor
+    ha_started:
+      name: Home Assistant Fully Started Sensor
+      description: Sensor indicating that Home Assistant has finished starting up.
+      default: binary_sensor.homeassistant_avviato_pienamente
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    room_name:
+      name: Room Name (for voice announcements)
+      description: Used in the voice message (e.g., "in the bathroom", "in the bedroom").
+      default: "in the room"
+      selector:
+        text:
+    alexa_notify_service:
+      name: Voice Notification Service (Optional)
+      description: >-
+        Name of the notify service (e.g., notify.alexa_media_echo_pop_cameretta_arancione).
+        Leave empty to disable voice announcements in this room.
+      default: ""
+      selector:
+        text:
+    startup_delay_seconds:
+      name: Startup Reconciliation Delay (seconds)
+      description: Wait time after Home Assistant startup before syncing the thermostat.
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 300
+          unit_of_measurement: s
+
+variables:
+  var_thermostat: !input thermostat
+  var_window: !input window_sensor
+  var_winter: !input winter_season
+  var_vacation: !input vacation_mode
+  var_master_switch: !input heating_automations_switch
+  var_ha_started: !input ha_started
+  var_room_name: !input room_name
+  var_notify_service: !input alexa_notify_service
+
+triggers:
+  - trigger: state
+    entity_id: !input window_sensor
+    to:
+      - "on"
+      - "off"
+    id: room_window
+  - trigger: state
+    entity_id:
+      - !input winter_season
+      - !input vacation_mode
+    to:
+      - "on"
+      - "off"
+  - trigger: state
+    entity_id: !input heating_automations_switch
+    to: "on"
+  - trigger: time_pattern
+    minutes: /30
+  - trigger: state
+    entity_id: !input ha_started
+    to: "on"
+    id: startup_resync
+
+conditions:
+  - condition: template
+    value_template: "{{ is_state(var_ha_started, 'on') }}"
+  - condition: template
+    value_template: "{{ is_state(var_master_switch, 'on') }}"
+
+actions:
+  - if:
+      - condition: trigger
+        id: startup_resync
+    then:
+      - delay:
+          seconds: !input startup_delay_seconds
+  - if:
+      - condition: trigger
+        id: room_window
+        to: "on"
+      - condition: template
+        value_template: "{{ is_state(var_winter, 'on') and is_state(var_vacation, 'off') }}"
+    then:
+      - delay:
+          seconds: !input window_open_delay_seconds
+  - variables:
+      should_be_on: >
+        {{ is_state(var_winter, 'on')
+           and is_state(var_vacation, 'off')
+           and is_state(var_window, 'off') }}
+  - action: "climate.turn_{{ 'on' if should_be_on else 'off' }}"
+    target:
+      entity_id: !input thermostat
+  - if:
+      - condition: trigger
+        id: room_window
+      - condition: template
+        value_template: >
+          {{ var_notify_service | trim != ''
+             and is_state(var_winter, 'on')
+             and is_state(var_vacation, 'off') }}
+    then:
+      - action: "{{ var_notify_service }}"
+        data:
+          message: >
+            Turning {{ 'on' if should_be_on else 'off' }} the heating {{ var_room_name }}
+
+mode: restart
