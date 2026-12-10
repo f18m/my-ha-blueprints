@@ -1,21 +1,21 @@
 # ==============================================================================
-# Blueprint: Room Thermostat Control (Season, Vacation & Window)
-# Version:   1.1.0
+# Blueprint: Room Thermostat Control (Season, Vacation & Optional Window)
+# Version:   1.2.0
 # Date:      2026-12-10
 # Changelog:
+#   - 1.2.0: Made the window sensor optional (rooms without a contact sensor)
 #   - 1.1.0: Added configurable delay on window open before turning off thermostat
 #   - 1.0.0: Initial release (season, vacation, window, startup & 30m resync)
 # ==============================================================================
 
 blueprint:
-  name: "Room Thermostat Control (v1.1.0)"
+  name: "Room Thermostat Control (v1.2.0)"
   description: >-
-    [v1.1.0] Keeps the thermostat active only during the winter season, outside
-    vacation mode, and while the window is closed. Reconciles state on startup
-    and periodically, with an optional window-open delay and voice announcement.
+    [v1.2.0] Keeps the thermostat active only during the winter season, outside
+    vacation mode, and (if configured) while the window is closed. Reconciles
+    state on startup and periodically, with an optional window-open delay and
+    voice announcement.
   domain: automation
-  # Optional: if hosted on GitHub/Gist, add the RAW URL below to enable
-  # one-click "Re-import blueprint" directly from the Home Assistant UI:
   source_url: https://raw.githubusercontent.com/f18m/my-ha-blueprints/refs/heads/main/room_thermostat_control.yaml
   input:
     thermostat:
@@ -26,8 +26,11 @@ blueprint:
           filter:
             - domain: climate
     window_sensor:
-      name: Window Sensor
-      description: The contact sensor monitoring the room window.
+      name: Window Sensor (Optional)
+      description: >-
+        The contact sensor monitoring the room window. Leave empty for rooms
+        without a window sensor.
+      default: ""
       selector:
         entity:
           filter:
@@ -40,8 +43,8 @@ blueprint:
       name: Window Open Delay Before Turning Off (seconds)
       description: >-
         Time to wait after the window opens before turning off the thermostat.
-        Set to 0 to turn off immediately.
-      default: 5
+        Ignored if no window sensor is selected. Set to 0 to turn off immediately.
+      default: 0
       selector:
         number:
           min: 0
@@ -112,6 +115,7 @@ blueprint:
 variables:
   var_thermostat: !input thermostat
   var_window: !input window_sensor
+  has_window_sensor: "{{ var_window | trim != '' }}"
   var_winter: !input winter_season
   var_vacation: !input vacation_mode
   var_master_switch: !input heating_automations_switch
@@ -120,12 +124,12 @@ variables:
   var_notify_service: !input alexa_notify_service
 
 triggers:
-  - trigger: state
-    entity_id: !input window_sensor
-    to:
-      - "on"
-      - "off"
-    id: room_window
+  - trigger: template
+    value_template: "{{ has_window_sensor and is_state(var_window, 'on') }}"
+    id: room_window_open
+  - trigger: template
+    value_template: "{{ has_window_sensor and is_state(var_window, 'off') }}"
+    id: room_window_close
   - trigger: state
     entity_id:
       - !input winter_season
@@ -158,27 +162,30 @@ actions:
           seconds: !input startup_delay_seconds
   - if:
       - condition: trigger
-        id: room_window
-        to: "on"
+        id: room_window_open
       - condition: template
         value_template: "{{ is_state(var_winter, 'on') and is_state(var_vacation, 'off') }}"
     then:
       - delay:
           seconds: !input window_open_delay_seconds
   - variables:
+      window_ok: "{{ not has_window_sensor or is_state(var_window, 'off') }}"
       should_be_on: >
         {{ is_state(var_winter, 'on')
            and is_state(var_vacation, 'off')
-           and is_state(var_window, 'off') }}
+           and window_ok }}
   - action: "climate.turn_{{ 'on' if should_be_on else 'off' }}"
     target:
       entity_id: !input thermostat
   - if:
       - condition: trigger
-        id: room_window
+        id:
+          - room_window_open
+          - room_window_close
       - condition: template
         value_template: >
-          {{ var_notify_service | trim != ''
+          {{ has_window_sensor
+             and var_notify_service | trim != ''
              and is_state(var_winter, 'on')
              and is_state(var_vacation, 'off') }}
     then:
@@ -186,4 +193,5 @@ actions:
         data:
           message: >
             {{ 'Accendo' if should_be_on else 'Spengo' }} il riscaldamento in: {{ var_room_name  }}
+
 mode: restart
