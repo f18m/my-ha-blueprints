@@ -1,17 +1,18 @@
 # ==============================================================================
 # Blueprint: Room Thermostat Control (Season, Vacation & Optional Window)
-# Version:   1.2.0
+# Version:   1.2.1
 # Date:      2026-12-10
 # Changelog:
+#   - 1.2.1: Fix missing trigger_variables breaking window contact sensor trigger
 #   - 1.2.0: Made the window sensor optional (rooms without a contact sensor)
 #   - 1.1.0: Added configurable delay on window open before turning off thermostat
 #   - 1.0.0: Initial release (season, vacation, window, startup & 30m resync)
 # ==============================================================================
 
 blueprint:
-  name: "Room Thermostat Control (v1.2.0)"
+  name: "Room Thermostat Control (v1.2.1)"
   description: >-
-    [v1.2.0] Keeps the thermostat active only during the winter season, outside
+    [v1.2.1] Keeps the thermostat active only during the winter season, outside
     vacation mode, and (if configured) while the window is closed. Reconciles
     state on startup and periodically, with an optional window-open delay and
     voice announcement.
@@ -122,6 +123,9 @@ variables:
   var_ha_started: !input ha_started
   var_room_name: !input room_name
   var_notify_service: !input alexa_notify_service
+trigger_variables:
+  var_window: !input window_sensor
+  has_window_sensor: "{{ var_window | trim != '' }}"
 
 triggers:
   - trigger: template
