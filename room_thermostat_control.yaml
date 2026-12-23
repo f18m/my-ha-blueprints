@@ -1,8 +1,9 @@
 # ==============================================================================
 # Blueprint: Room Thermostat Control (Season, Vacation & Optional Window)
-# Version:   1.2.1
+# Version:   1.2.2
 # Date:      2026-12-10
 # Changelog:
+#   - 1.2.2: Require window sensor state to persist for 3 seconds
 #   - 1.2.1: Fix missing trigger_variables breaking window contact sensor trigger
 #   - 1.2.0: Made the window sensor optional (rooms without a contact sensor)
 #   - 1.1.0: Added configurable delay on window open before turning off thermostat
@@ -10,9 +11,9 @@
 # ==============================================================================
 
 blueprint:
-  name: "Room Thermostat Control (v1.2.1)"
+  name: "Room Thermostat Control (v1.2.2)"
   description: >-
-    [v1.2.1] Keeps the thermostat active only during the winter season, outside
+    [v1.2.2] Keeps the thermostat active only during the winter season, outside
     vacation mode, and (if configured) while the window is closed. Reconciles
     state on startup and periodically, with an optional window-open delay and
     voice announcement.
@@ -130,9 +131,13 @@ trigger_variables:
 triggers:
   - trigger: template
     value_template: "{{ has_window_sensor and is_state(var_window, 'on') }}"
+    for:
+      seconds: 3
     id: room_window_open
   - trigger: template
     value_template: "{{ has_window_sensor and is_state(var_window, 'off') }}"
+    for:
+      seconds: 3
     id: room_window_close
   - trigger: state
     entity_id:
